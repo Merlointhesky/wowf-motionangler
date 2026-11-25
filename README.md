@@ -1,8 +1,10 @@
 # ForeverMotionAngler
 
-**Version:** 1.6.0  
+**Version:** 1.8.0  
 **Author:** merlointhesky (Merlointhesky)  
+**License:** GNU General Public License v3.0 (GPL-3.0)  
 **WoW Version:** WoW Forever Beta (v1.60.x / Interface 16001)  
+**Repository:** [https://github.com/Merlointhesky/wowf-motionangler](https://github.com/Merlointhesky/wowf-motionangler)
 
 ---
 
@@ -52,3 +54,10 @@
 | `/fma sound` | Toggle the Splash Audio Booster while Fishing Mode is active |
 | `/fma show` | Toggle HUD panel even when no Fishing Pole is equipped |
 | `/fma reset` | Reset HUD position to top-center and clear override bindings |
+
+---
+
+## License
+
+This project is licensed under the **GNU General Public License v3.0** (GPL-3.0). See the [LICENSE](LICENSE) file for complete details.
+

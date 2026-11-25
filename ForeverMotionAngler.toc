@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: Forever Motion Angler
+## Notes: User-initiated fishing mode with camera view lock, live Location & Open Water/River Catch % HUD, Fishing Pool mouseover catch % & applied effects tooltip, Pool proximity alert, interactive Bait Picker, auto-equip of fishing-enchanted gear & combat gear auto-revert, and minimap icon.
+## Author: merlointhesky (Merlointhesky)
+## Version: 1.8.0
+## X-Category: Professions
+## X-Localizations: enUS
+## SavedVariables: ForeverMotionAnglerDB
+
+Core.lua
+SecureBindings.lua
+HUD.lua

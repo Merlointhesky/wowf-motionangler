@@ -660,7 +660,9 @@ function FMA.HUD:CreatePoolAlertFrame()
     equipBtn:SetModernStyle("GREEN")
     equipBtn:SetScript("OnClick", function()
         alert:Hide()
-        FMA:EquipPoleAndStartFishing()
+        if not FMA.State.isFishingModeActive then
+            FMA:EquipPoleAndStartFishing()
+        end
     end)
     alert.EquipButton = equipBtn
 
@@ -747,14 +749,29 @@ function FMA.HUD:RefreshPoolAlertContents()
     end
 
     local bagPole = eval.bagPole
-    local poleIcon = (bagPole and FMA:GetItemIconSafe(bagPole.itemID, ICONS.FishingPole)) or ICONS.FishingPole
+    local poleIcon = (FMA.State.hasPoleEquipped and FMA:GetItemIconSafe(FMA.State.poleItemID, ICONS.FishingPole))
+        or (bagPole and FMA:GetItemIconSafe(bagPole.itemID, ICONS.FishingPole))
+        or ICONS.FishingPole
     alert.EquipButton:SetButtonIcon(poleIcon)
-    if FMA.State.hasPoleEquipped then
+    if FMA.State.isFishingModeActive then
+        alert.EquipButton:SetButtonText("Fishing Mode Active (Fish Pool)")
+        alert.EquipButton:SetButtonEnabled(true)
+        alert.EquipButton:SetModernStyle("GREEN")
+    elseif FMA.State.hasPoleEquipped then
         alert.EquipButton:SetButtonText("Start Fishing (Lock View)")
-    elseif eval.bagGearUpgrades and #eval.bagGearUpgrades > 0 then
-        alert.EquipButton:SetButtonText("Equip Rod + Gear & Fish")
+        alert.EquipButton:SetButtonEnabled(true)
+        alert.EquipButton:SetModernStyle("GREEN")
+    elseif bagPole then
+        if eval.bagGearUpgrades and #eval.bagGearUpgrades > 0 then
+            alert.EquipButton:SetButtonText("Equip Rod + Gear & Fish")
+        else
+            alert.EquipButton:SetButtonText("Equip Rod & Start Fishing")
+        end
+        alert.EquipButton:SetButtonEnabled(true)
+        alert.EquipButton:SetModernStyle("GREEN")
     else
-        alert.EquipButton:SetButtonText("Equip Rod & Start Fishing")
+        alert.EquipButton:SetButtonText("No Fishing Pole in Bags")
+        alert.EquipButton:SetButtonEnabled(false)
     end
 end
 
@@ -1110,7 +1127,7 @@ function FMA.HUD:Init()
     baitMenuBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
     hud.BaitMenuButton = baitMenuBtn
 
-    -- 6. Bottom Iconized Quick Option Pills: [Auto-Loot] [Splash SFX] [Pool Alert] [Gear Revert]
+    -- 6. Bottom Iconized Quick Option Pills: [Loot] [SFX] [Pools] [Gear] [Focus Cam]
     local function CreateOptionPill(name, width, xOffset, iconPath, labelPrefix, dbKey, tooltipTitle, tooltipDesc)
         local pill = CreateFrame("Button", name, hud, template)
         pill:SetSize(width, 20)
@@ -1125,7 +1142,7 @@ function FMA.HUD:Init()
         pill.Icon = pIcon
 
         local txt = pill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        txt:SetPoint("LEFT", pIcon, "RIGHT", 4, 0)
+        txt:SetPoint("LEFT", pIcon, "RIGHT", 3, 0)
         txt:SetPoint("RIGHT", pill, "RIGHT", -3, 0)
         txt:SetJustifyH("CENTER")
         pill.Text = txt
@@ -1142,6 +1159,9 @@ function FMA.HUD:Init()
             if dbKey == "poolAlert" and not FMA.db.poolAlert then
                 FMA.HUD:HidePoolAlert()
             end
+            if dbKey == "focusOnBobber" and not FMA.db.focusOnBobber and FMA.ResetBobberCameraFocus then
+                FMA:ResetBobberCameraFocus()
+            end
             FMA.HUD:Refresh()
         end)
         pill:SetScript("OnEnter", function(self)
@@ -1155,29 +1175,44 @@ function FMA.HUD:Init()
     end
 
     hud.AutoLootPill = CreateOptionPill(
-        "FMA_AutoLootPill", 103, 12, ICONS.AutoLoot, "Auto-Loot", "autoLoot",
+        "FMA_AutoLootPill", 82, 12, ICONS.AutoLoot, "Loot", "autoLoot",
         "Auto-Loot While Fishing",
         "Automatically enables Auto-Loot while Fishing Mode is engaged so reeling in a bobber immediately loots your catch. Restores your normal Auto-Loot setting when stopped."
     )
     hud.SoundBoostPill = CreateOptionPill(
-        "FMA_SoundBoostPill", 103, 121, ICONS.SplashSound, "Splash SFX", "soundBoost",
+        "FMA_SoundBoostPill", 82, 99, ICONS.SplashSound, "SFX", "soundBoost",
         "Splash Audio Booster",
         "Temporarily boosts Sound Effects to 100% and lowers background Music & Ambience while Fishing Mode is active so the bobber splash cue is loud and clear. Restores your original volume on stop."
     )
     hud.PoolAlertPill = CreateOptionPill(
-        "FMA_PoolAlertPill", 103, 230, ICONS.PoolAlert, "Pool Alert", "poolAlert",
+        "FMA_PoolAlertPill", 82, 186, ICONS.PoolAlert, "Pools", "poolAlert",
         "Fishing Pool Proximity Alert",
         "Detects nearby Fishing Pools / Schools (via Soft-Target, 3D World hover, or Minimap node hover), checks if your Fishing skill is high enough for the pool, lets you choose a bait, and equips your rod + fishing-enchanted gear."
     )
     hud.RevertGearPill = CreateOptionPill(
-        "FMA_RevertGearPill", 105, 339, ICONS.GearRevert, "Gear Revert", "revertGear",
+        "FMA_RevertGearPill", 82, 273, ICONS.GearRevert, "Gear", "revertGear",
         "Auto-Revert Weapons & Enchanted Gear",
         "Automatically equips any Gloves/Hat/Boots in your bags with +Fishing Enchants when you equip your rod, remembers your combat Main-Hand, Off-Hand, and Armor slots, and restores them on stop or combat."
     )
+    hud.FocusBobberPill = CreateOptionPill(
+        "FMA_FocusBobberPill", 84, 360, ICONS.HookBait, "Focus", "focusOnBobber",
+        "Focus on Bobber Camera Animation",
+        "Slowly pans/zooms the camera closer toward the fishing bobber as your cast progresses, and immediately resets back to your original camera distance the moment you retract the fishing line."
+    )
 
-    -- 7. Periodic OnUpdate for Live Channel Progress Bar & Active Lure Countdown
+    -- 7. Periodic OnUpdate for Live Channel Progress Bar, Player Movement Check & Active Lure Countdown
     local elapsedAccum = 0
+    local movementAccum = 0
     hud:SetScript("OnUpdate", function(self, elapsed)
+        movementAccum = movementAccum + (elapsed or 0)
+        if movementAccum >= 0.10 then
+            local dt = movementAccum
+            movementAccum = 0
+            if FMA.CheckPlayerMovementState then
+                FMA:CheckPlayerMovementState(dt)
+            end
+        end
+
         if FMA.State.isChannelingFishing then
             local now = GetTime and GetTime() or 0
             local startT = FMA.State.channelStartTime or now
@@ -1186,24 +1221,14 @@ function FMA.HUD:Init()
             local rem = math.max(0, endT - now)
             local progress = math.min(1, math.max(0, (now - startT) / total))
             self.ChannelBar:SetValue(progress)
-
-            local zone, tag, _, catchPct = FMA:GetActiveLandingZoneSummary()
-            if FMA.State.bobberZoneConfidence == "OFF_ANGLE" then
-                self.ChannelBar:SetStatusBarColor(0.92, 0.42, 0.10, 0.95)
-                self.ChannelBarText:SetText(string.format("%s [%s (%d%%)] - %.1fs (Recast at Pool!)", InlineIcon(ICONS.PoolAlert, 12), tag, catchPct, rem))
-            elseif zone == "POOL" then
-                self.ChannelBar:SetStatusBarColor(0.06, 0.78, 0.48, 0.95)
-                self.ChannelBarText:SetText(string.format("%s [%s (%d%%)] - %.1fs (R-Click on Splash!)", InlineIcon(ICONS.PoolSchool, 12), tag, catchPct, rem))
-            elseif zone == "RIVER" then
-                self.ChannelBar:SetStatusBarColor(0.10, 0.58, 0.95, 0.95)
-                self.ChannelBarText:SetText(string.format("%s [LANDED: RIVER WATER (%d%%)] - %.1fs (R-Click on Splash!)", InlineIcon(ICONS.RiverWater, 12), catchPct, rem))
-            else
-                self.ChannelBar:SetStatusBarColor(0.82, 0.62, 0.14, 0.95)
-                self.ChannelBarText:SetText(string.format("%s [LANDED: OPEN WATER (%d%%)] - %.1fs (R-Click on Splash!)", InlineIcon(ICONS.OpenWater, 12), catchPct, rem))
-            end
+            self.ChannelBar:SetStatusBarColor(0.06, 0.78, 0.58, 0.95)
+            self.ChannelBarText:SetText(string.format("%s Fishing... %.1fs (Right-Click on Splash!)", InlineIcon(ICONS.FishingSkill, 12), rem))
 
             if rem <= 0 then
                 FMA.State.isChannelingFishing = false
+                if FMA.ResetBobberCameraFocus then
+                    FMA:ResetBobberCameraFocus()
+                end
                 FMA.HUD:Refresh()
             end
         end
@@ -1367,12 +1392,12 @@ function FMA.HUD:Refresh()
         ))
     end
 
-    -- 2. Iconized Active Fishing Skill Breakdown + 3-Way Iconized Landing Zone Badges ([Pool] [River] [Open])
+    -- 2. Iconized Active Fishing Skill Breakdown & Nearby Pool Catch % Info
     if hud.PoolLevelText then
         local lureBonusVal = b.hasLure and (b.lureBonus or 0) or 0
         local buffPart = ((b.buffBonus or 0) > 0) and string.format(" %s+%d", InlineIcon(ICONS.BuffDrink, 11), b.buffBonus) or ""
         local skillBreakdownStr = string.format(
-            "%s |cffffffff%d|r |cffaaaaaa(%d %s+%d %s+%d %s+%d%s)|r",
+            "%s Skill: |cffffffff%d|r |cffaaaaaa(%d %s+%d %s+%d %s+%d%s)|r",
             InlineIcon(ICONS.FishingSkill, 13),
             openEval.skillWithPole or 0,
             openEval.baseSkill or 0,
@@ -1385,22 +1410,18 @@ function FMA.HUD:Refresh()
             buffPart
         )
 
-        local activeZone = FMA:GetActiveLandingZoneSummary()
-        local isOffAngle = FMA.State.isChannelingFishing and (FMA.State.bobberZoneConfidence == "OFF_ANGLE")
-
-        local poolPill = (activeZone == "POOL")
-            and string.format("%s|cff00ff88[>POOL %d%%<]|r", InlineIcon(ICONS.PoolSchool, 12), eval.readyCatchPct or 0)
-            or (FMA.State.detectedPoolName and string.format("%s|cff668877[Pool %d%%]|r", InlineIcon(ICONS.PoolSchool, 11), eval.readyCatchPct or 0) or "|cff555555[Pool]|r")
-
-        local riverPill = (activeZone == "RIVER")
-            and (isOffAngle and string.format("%s|cffff8833[>RIVER!<]|r", InlineIcon(ICONS.RiverWater, 12)) or string.format("%s|cff33ccff[>RIVER<]|r", InlineIcon(ICONS.RiverWater, 12)))
-            or "|cff555555[River]|r"
-
-        local openPill = (activeZone == "OPEN")
-            and (isOffAngle and string.format("%s|cffff8833[>OPEN!<]|r", InlineIcon(ICONS.OpenWater, 12)) or string.format("%s|cffffd100[>OPEN<]|r", InlineIcon(ICONS.OpenWater, 12)))
-            or "|cff555555[Open]|r"
-
-        hud.PoolLevelText:SetText(string.format("%s   %s %s %s", skillBreakdownStr, poolPill, riverPill, openPill))
+        if FMA.State.detectedPoolName then
+            local poolSummaryStr = string.format(
+                "%s |cff00ffcc%s:|r |cff%s%d%% Catch|r",
+                InlineIcon(ICONS.PoolSchool, 12),
+                tostring(FMA.State.detectedPoolName),
+                tostring(eval.colorHex or "00ff88"),
+                eval.readyCatchPct or 0
+            )
+            hud.PoolLevelText:SetText(string.format("%s   —   %s", skillBreakdownStr, poolSummaryStr))
+        else
+            hud.PoolLevelText:SetText(skillBreakdownStr)
+        end
     end
 
     -- Show Combat-Safe Secure RestoreGearButton if in combat with a Fishing Pole equipped and saved combat gear exists
@@ -1519,6 +1540,7 @@ function FMA.HUD:Refresh()
     UpdatePillVisual(hud.SoundBoostPill)
     UpdatePillVisual(hud.PoolAlertPill)
     UpdatePillVisual(hud.RevertGearPill)
+    UpdatePillVisual(hud.FocusBobberPill)
 end
 
 ----------------------------------------------------
@@ -1583,6 +1605,15 @@ SlashCmdList["FOREVERMOTIONANGLER"] = function(msg)
             FMA.HUD:Refresh()
             FMA:Print("Splash Audio Booster: " .. (FMA.db.soundBoost and "|cff00ff88ON|r" or "|cffff5555OFF|r"))
         end
+    elseif cmd == "focus" or cmd == "cam" or cmd == "camera" or cmd == "bobber" then
+        if FMA.db then
+            FMA.db.focusOnBobber = not FMA.db.focusOnBobber
+            if not FMA.db.focusOnBobber and FMA.ResetBobberCameraFocus then
+                FMA:ResetBobberCameraFocus()
+            end
+            FMA.HUD:Refresh()
+            FMA:Print("Focus on Bobber Camera Animation: " .. (FMA.db.focusOnBobber and "|cff00ff88ON|r" or "|cffff5555OFF|r"))
+        end
     elseif cmd == "autostart" then
         if FMA.db then
             FMA.db.autoEngage = not FMA.db.autoEngage
@@ -1603,6 +1634,7 @@ SlashCmdList["FOREVERMOTIONANGLER"] = function(msg)
         print("  |cffffd100/fma|r or |cffffd100/ecf|r — Toggle Fishing Mode (or Equip Rod + Fishing Gear & Start)")
         print("  |cffffd100/fma start|r / |cffffd100stop|r — Start Fishing Mode or Stop & Revert to Combat Gear")
         print("  |cffffd100/fma bait|r — Open the Bait / Lure Picker menu")
+        print("  |cffffd100/fma focus|r (or |cffffd100/fma cam|r) — Toggle 'Focus on Bobber' Camera Pan Animation")
         print("  |cffffd100/fma pool|r — Toggle Fishing Pool Proximity Alert popup")
         print("  |cffffd100/fma testalert|r — Preview the Fishing Pool Proximity Alert banner")
         print("  |cffffd100/fma gear|r — Toggle Auto-Revert to Combat Gear on stop/combat")

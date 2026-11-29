@@ -10,7 +10,7 @@
 
 ## Overview
 
-**ForeverMotionAngler** is an all-in-one Fishing Mode addon designed for **World of Warcraft Forever (1.60.x)**. Its on-screen HUD displays your **Current Location (`Zone (Subzone)`)**, **Open Water / River Catch %** (`Req X / 100% at Y`), a live formula breakdown of your **Effective Fishing Skill (`Base + Rod + Enchanted Gear + Active Lure + Buffs`)**, and a **3-Way Bobber Landing Zone Highlighter (`[POOL]` / `[RIVER]` / `[OPEN]`)** that lights up the Channel Bar and decorates the **Fishing Bobber's tooltip** to indicate whether your cast landed in a Fishing Pool, River Water, or Open Water.
+**ForeverMotionAngler** is an all-in-one Fishing Mode addon designed for **World of Warcraft Forever (1.60.x)**. Its on-screen HUD displays your **Current Location (`Zone (Subzone)`)**, **Open Water / River Catch %** (`Req X / 100% at Y`), and a live formula breakdown of your **Effective Fishing Skill (`Base + Rod + Enchanted Gear + Active Lure + Buffs`)**.
 
 ---
 
@@ -37,6 +37,8 @@
   - Automatically snapshots your **Main-Hand (`Slot 16`)**, **Off-Hand / Shield (`Slot 17`)**, and any swapped **Combat Armor Slots**, restoring your weapons immediately on stop or combat entry and restoring your combat armor as soon as you stop fishing or leave combat.
 - **User-Initiated Camera View Lock & 1-Click Fishing**:
   - When Fishing Mode is engaged, viewport **Left-Click (`BUTTON1`)** casts Fishing and **Right-Click (`BUTTON2`)** reels in the bobber (`INTERACTTARGET`), locking your camera view from accidental mouse-drag rotation. Hold **Shift + Left/Right Drag** at any time for deliberate camera adjustments.
+- **"Focus on Bobber" Smooth Camera Pan Animation**:
+  - Slowly pans/zooms the camera closer toward the fishing bobber as your fishing cast progresses, and immediately resets back to your exact pre-cast camera distance the moment you retract the fishing line. Can be toggled on/off via the **`[Focus: ON/OFF]`** HUD pill or `/fma focus` (`/fma cam`).
 
 ---
 
@@ -47,6 +49,7 @@
 | `/fma`, `/ecf`, `/easycast` | Toggle Fishing Mode (or Equip Rod + Enchanted Gear & Start) |
 | `/fma start` / `/fma stop` | Start Fishing Mode or Stop & Revert to Combat Gear |
 | `/fma bait` / `/fma lure` | Open the interactive Bait / Lure Picker menu |
+| `/fma focus` / `/fma cam` | Toggle the "Focus on Bobber" smooth camera pan animation |
 | `/fma pool` | Toggle Fishing Pool Proximity Alert popup |
 | `/fma testalert` | Preview the Fishing Pool Proximity Alert banner |
 | `/fma gear` | Toggle Auto-Revert to Combat Gear on stop/combat |

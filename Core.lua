@@ -31,19 +31,17 @@ FMA.State = {
     lastPoolAlertTime = 0,
     snoozePoolAlertUntil = 0,
     detectedPoolName = nil,
+    lastAlertedPoolName = nil,
+    playerMovedSinceLastAlert = true,
+    continuousMoveTime = 0,
     lastAppliedLureBonus = nil,    -- Tracks bonus of the last lure applied to the rod
     lastAppliedLureName = nil,
-    -- Bobber Landing Zone Tracking ("POOL", "RIVER", or "OPEN")
-    lastPoolWorldTime = 0,
-    lastPoolWorldFacing = nil,
-    lastPoolCursorX = nil,
-    lastPoolCursorY = nil,
-    lastBobberCursorX = nil,
-    lastBobberCursorY = nil,
-    lastBobberHoverTime = 0,
-    bobberLandingZone = nil,       -- "POOL", "RIVER", or "OPEN"
-    bobberZoneConfidence = nil,    -- "CONFIRMED", "AIMED", "OFF_ANGLE", or "ZONE"
-    bobberTargetPoolName = nil,
+    -- "Focus on Bobber" Camera Pan Animation State
+    isBobberFocusActive = false,
+    preCastCameraZoom = nil,
+    bobberFocusZoomedAmount = 0,
+    bobberFocusPendingStep = 0,
+    bobberFocusRestoreUntil = 0,
 }
 
 ----------------------------------------------------
@@ -251,34 +249,73 @@ FMA.FishingSpellIDs = {
 }
 
 -- Fishing Pool / School Skill Requirements Database (Classic & WoW Forever 1.60.x)
+-- IMPORTANT: Patterns must be specific to actual Fishing Pools/Schools/Wreckage so mob names
+-- (e.g. "Sunscale Screecher", "Deviate Creeper", "Silithid Swarm") are never misidentified as pools.
 FMA.PoolSkillDatabase = {
     { pattern = "patch of elemental water", minSkill = 330, optimalSkill = 425, label = "Elemental Water (Lvl 55+)" },
     { pattern = "elemental water",          minSkill = 330, optimalSkill = 425, label = "Elemental Water (Lvl 55+)" },
     { pattern = "muddy churning water",     minSkill = 330, optimalSkill = 425, label = "Muddy Churning Water (ZG)" },
+    { pattern = "stonescale eel swarm",     minSkill = 205, optimalSkill = 300, label = "Stonescale Eel Swarm (Lvl 45+)" },
     { pattern = "stonescale eel",           minSkill = 205, optimalSkill = 300, label = "Stonescale Eel Swarm (Lvl 45+)" },
-    { pattern = "stonescale",               minSkill = 205, optimalSkill = 300, label = "Stonescale Eel Swarm (Lvl 45+)" },
-    { pattern = "mithril bound",            minSkill = 205, optimalSkill = 300, label = "Mithril Wreckage (Lvl 40+)" },
+    { pattern = "stonescale school",        minSkill = 205, optimalSkill = 300, label = "Stonescale Eel Swarm (Lvl 45+)" },
+    { pattern = "mithril bound wreckage",   minSkill = 205, optimalSkill = 300, label = "Mithril Wreckage (Lvl 40+)" },
+    { pattern = "mithril wreckage",         minSkill = 205, optimalSkill = 300, label = "Mithril Wreckage (Lvl 40+)" },
     { pattern = "bloodsail wreckage",       minSkill = 130, optimalSkill = 225, label = "Bloodsail Wreckage (Lvl 30+)" },
     { pattern = "waterlogged wreckage",     minSkill = 130, optimalSkill = 225, label = "Waterlogged Wreckage (Lvl 30+)" },
     { pattern = "floating wreckage",        minSkill = 130, optimalSkill = 225, label = "Floating Wreckage (Lvl 30+)" },
     { pattern = "schooner wreckage",        minSkill = 55,  optimalSkill = 150, label = "Schooner Wreckage (Lvl 20+)" },
     { pattern = "floating debris",          minSkill = 55,  optimalSkill = 150, label = "Floating Debris (Lvl 20+)" },
     { pattern = "oil spill",                minSkill = 55,  optimalSkill = 150, label = "Oil Spill (Lvl 20+)" },
+    { pattern = "greater sagefish school",  minSkill = 130, optimalSkill = 225, label = "Greater Sagefish School (Lvl 30+)" },
     { pattern = "greater sagefish",         minSkill = 130, optimalSkill = 225, label = "Greater Sagefish School (Lvl 30+)" },
-    { pattern = "sagefish",                 minSkill = 1,   optimalSkill = 75,  label = "Sagefish School (Lvl 10+)" },
-    { pattern = "firefin",                  minSkill = 55,  optimalSkill = 150, label = "Firefin Snapper School (Lvl 20+)" },
-    { pattern = "blackmouth",               minSkill = 1,   optimalSkill = 75,  label = "Oily Blackmouth School (Lvl 10+)" },
-    { pattern = "tastyfish",                minSkill = 130, optimalSkill = 225, label = "School of Tastyfish (STV)" },
-    { pattern = "deviate",                  minSkill = 1,   optimalSkill = 75,  label = "School of Deviate Fish (Barrens)" },
-    { pattern = "redgill",                  minSkill = 130, optimalSkill = 225, label = "Redgill School (Lvl 35+)" },
-    { pattern = "nightfin",                 minSkill = 205, optimalSkill = 300, label = "Nightfin School (Lvl 45+)" },
-    { pattern = "sunscale",                 minSkill = 205, optimalSkill = 300, label = "Sunscale School (Lvl 45+)" },
+    { pattern = "sagefish school",          minSkill = 1,   optimalSkill = 75,  label = "Sagefish School (Lvl 10+)" },
+    { pattern = "firefin snapper school",   minSkill = 55,  optimalSkill = 150, label = "Firefin Snapper School (Lvl 20+)" },
+    { pattern = "firefin school",           minSkill = 55,  optimalSkill = 150, label = "Firefin Snapper School (Lvl 20+)" },
+    { pattern = "firefin snapper",          minSkill = 55,  optimalSkill = 150, label = "Firefin Snapper School (Lvl 20+)" },
+    { pattern = "oily blackmouth school",   minSkill = 1,   optimalSkill = 75,  label = "Oily Blackmouth School (Lvl 10+)" },
+    { pattern = "blackmouth school",        minSkill = 1,   optimalSkill = 75,  label = "Oily Blackmouth School (Lvl 10+)" },
+    { pattern = "oily blackmouth",          minSkill = 1,   optimalSkill = 75,  label = "Oily Blackmouth School (Lvl 10+)" },
+    { pattern = "school of tastyfish",      minSkill = 130, optimalSkill = 225, label = "School of Tastyfish (STV)" },
+    { pattern = "tastyfish school",         minSkill = 130, optimalSkill = 225, label = "School of Tastyfish (STV)" },
+    { pattern = "school of deviate fish",   minSkill = 1,   optimalSkill = 75,  label = "School of Deviate Fish (Barrens)" },
+    { pattern = "deviate fish school",      minSkill = 1,   optimalSkill = 75,  label = "School of Deviate Fish (Barrens)" },
+    { pattern = "deviate school",           minSkill = 1,   optimalSkill = 75,  label = "School of Deviate Fish (Barrens)" },
+    { pattern = "redgill school",           minSkill = 130, optimalSkill = 225, label = "Redgill School (Lvl 35+)" },
+    { pattern = "nightfin snapper school",  minSkill = 205, optimalSkill = 300, label = "Nightfin School (Lvl 45+)" },
+    { pattern = "nightfin school",          minSkill = 205, optimalSkill = 300, label = "Nightfin School (Lvl 45+)" },
+    { pattern = "sunscale salmon school",   minSkill = 205, optimalSkill = 300, label = "Sunscale School (Lvl 45+)" },
+    { pattern = "sunscale school",          minSkill = 205, optimalSkill = 300, label = "Sunscale School (Lvl 45+)" },
+    { pattern = "school of sunscale",       minSkill = 205, optimalSkill = 300, label = "Sunscale School (Lvl 45+)" },
+    { pattern = "salmon school",            minSkill = 205, optimalSkill = 300, label = "Salmon School (Lvl 45+)" },
+    { pattern = "mightfish school",         minSkill = 205, optimalSkill = 300, label = "Mightfish School (Lvl 45+)" },
+    { pattern = "yellowtail school",        minSkill = 205, optimalSkill = 300, label = "Spotted Yellowtail School (Lvl 45+)" },
+    { pattern = "spotted yellowtail",       minSkill = 205, optimalSkill = 300, label = "Spotted Yellowtail School (Lvl 45+)" },
+    { pattern = "winter squid",             minSkill = 205, optimalSkill = 300, label = "Winter Squid School (Lvl 45+)" },
+    { pattern = "squid school",             minSkill = 205, optimalSkill = 300, label = "Squid School (Lvl 45+)" },
+    { pattern = "summer bass",              minSkill = 205, optimalSkill = 300, label = "Summer Bass School (Lvl 45+)" },
+    { pattern = "bass school",              minSkill = 130, optimalSkill = 225, label = "Bass School" },
+    { pattern = "mithril head trout",       minSkill = 130, optimalSkill = 225, label = "Mithril Head Trout School (Lvl 30+)" },
+    { pattern = "trout school",             minSkill = 130, optimalSkill = 225, label = "Trout School" },
+    { pattern = "rockscale cod",            minSkill = 130, optimalSkill = 225, label = "Rockscale Cod School (Lvl 30+)" },
+    { pattern = "cod school",               minSkill = 130, optimalSkill = 225, label = "Cod School" },
+    { pattern = "snapper school",           minSkill = 55,  optimalSkill = 150, label = "Snapper School" },
+    { pattern = "bluefish school",          minSkill = 205, optimalSkill = 300, label = "Bluefish School" },
+    { pattern = "mudfish school",           minSkill = 205, optimalSkill = 300, label = "Mudfish School" },
+    { pattern = "darter school",            minSkill = 205, optimalSkill = 300, label = "Darter School" },
+    { pattern = "mixed school",             minSkill = 130, optimalSkill = 225, label = "Mixed Fish School" },
+    { pattern = "Mixed Ocean School",       minSkill = 130, optimalSkill = 225, label = "Mixed Ocean School" },
     { pattern = "pure water",               minSkill = 330, optimalSkill = 425, label = "Pure Water" },
     { pattern = "flotsam",                  minSkill = 205, optimalSkill = 300, label = "Flotsam" },
     { pattern = "churning water",           minSkill = 205, optimalSkill = 300, label = "Churning Water" },
+    { pattern = "strange pool",             minSkill = 330, optimalSkill = 425, label = "Strange Pool" },
+    { pattern = "wreckage",                 minSkill = 130, optimalSkill = 225, label = "Floating Wreckage" },
+    { pattern = "fish school",              minSkill = 1,   optimalSkill = 75,  label = "Fish School" },
+    { pattern = "school of fish",           minSkill = 1,   optimalSkill = 75,  label = "Fish School" },
     { pattern = "school",                   minSkill = 1,   optimalSkill = 75,  label = "Fish School" },
-    { pattern = "swarm",                    minSkill = 55,  optimalSkill = 150, label = "Fish Swarm" },
+    { pattern = "fish swarm",               minSkill = 55,  optimalSkill = 150, label = "Fish Swarm" },
+    { pattern = "eel swarm",                minSkill = 205, optimalSkill = 300, label = "Eel Swarm" },
     { pattern = "fish pool",                minSkill = 1,   optimalSkill = 75,  label = "Fishing Pool" },
+    { pattern = "fishing pool",             minSkill = 1,   optimalSkill = 75,  label = "Fishing Pool" },
     { pattern = "fishing hole",             minSkill = 1,   optimalSkill = 75,  label = "Fishing Hole" },
 }
 
@@ -380,6 +417,7 @@ local DEFAULT_DB = {
     softTarget = true,          -- Auto-tune SoftTargetInteract CVars for no-aim Right-Click bobber reeling
     poolAlert = true,           -- Show Fishing Pool Proximity Alert popup when a pool is detected nearby
     poolTooltip = true,         -- Inject % Catch Success & Skill/Lure/Enchant breakdown into Pool mouseover tooltips
+    focusOnBobber = true,       -- Slowly pan/zoom camera toward the bobber during a cast and reset on line retract
     revertGear = true,          -- Revert to previous Main-Hand / Off-Hand & armor on combat or stopping fishing
     equipFishingGear = true,    -- Automatically equip bag gear (Gloves, Hat, Boots) with Fishing Enchants/bonuses
     resumeAfterCombat = false,  -- Since we revert to combat gear on combat entry, wait for user after combat
@@ -1842,224 +1880,340 @@ function FMA:RestorePreviousGear(silent)
 end
 
 ----------------------------------------------------
--- Bobber Landing Zone Estimator (Pool vs. River vs. Open Water)
+-- Movement & Camera Zoom Helpers
 ----------------------------------------------------
-local function GetAngleDeltaRadians(a1, a2)
-    if not a1 or not a2 then return nil end
-    local diff = a1 - a2
-    return math.abs(math.atan2(math.sin(diff), math.cos(diff)))
+function FMA:GetSafeCameraZoom()
+    if not GetCameraZoom then return nil end
+    local ok, zoom = pcall(GetCameraZoom)
+    return ok and FMA.SafeNumber(zoom) or nil
 end
 
-function FMA:GetSafePlayerFacing()
-    if not GetPlayerFacing then return nil end
-    local ok, facing = pcall(GetPlayerFacing)
-    return ok and FMA.SafeNumber(facing) or nil
-end
-
-function FMA:RecordWorldPoolSighting(poolName, isFrom3DWorld)
-    local now = GetTime and GetTime() or 0
-    self.State.detectedPoolName = poolName or self.State.detectedPoolName
-    if isFrom3DWorld then
-        self.State.lastPoolWorldTime = now
-        local facing = self:GetSafePlayerFacing()
-        if facing then
-            self.State.lastPoolWorldFacing = facing
-        end
-        if GetCursorPosition then
-            local ok, cx, cy = pcall(GetCursorPosition)
-            if ok and cx and cy then
-                self.State.lastPoolCursorX = cx
-                self.State.lastPoolCursorY = cy
-            end
-        end
-
-        -- If currently channeling and we just hovered the Bobber very close to this 3D Pool on screen,
-        -- upgrade the landing zone to CONFIRMED POOL!
-        if self.State.isChannelingFishing and self.State.lastBobberCursorX and (now - (self.State.lastBobberHoverTime or 0)) < 6.0 then
-            local dx = (self.State.lastPoolCursorX or 0) - self.State.lastBobberCursorX
-            local dy = (self.State.lastPoolCursorY or 0) - self.State.lastBobberCursorY
-            local dist = math.sqrt(dx * dx + dy * dy)
-            if dist <= 130 then
-                self.State.bobberLandingZone = "POOL"
-                self.State.bobberZoneConfidence = "CONFIRMED"
-                self.State.bobberTargetPoolName = self.State.detectedPoolName
-            end
+-- Tracks player movement so walking to a new fishing spot re-arms the Pool Proximity Alert
+-- and clears any previous pool name from the old spot.
+function FMA:CheckPlayerMovementState(elapsed)
+    local moved = false
+    if GetUnitSpeed then
+        local ok, speed = pcall(GetUnitSpeed, "player")
+        if ok and (FMA.SafeNumber(speed) or 0) > 0.05 then
+            moved = true
         end
     end
-end
-
-function FMA:EvaluateCastLandingZone()
-    local _, _, _, waterType = self:GetCurrentLocationInfo()
-    local defaultWaterZone = (waterType == "River" or waterType == "Lake / Inland") and "RIVER" or "OPEN"
-    local now = GetTime and GetTime() or 0
-
-    -- Check if a Fishing Pool was sighted in the 3D world recently (< 90 seconds)
-    local poolName = self.State.detectedPoolName
-    local poolAge = now - (self.State.lastPoolWorldTime or 0)
-    if poolName and poolAge <= 90 then
-        local currentFacing = self:GetSafePlayerFacing()
-        local poolFacing = self.State.lastPoolWorldFacing
-
-        -- Also check if softinteract currently sees the pool right in front of the player
-        local softPool = nil
-        if UnitName then
-            local ok, sName = pcall(UnitName, "softinteract")
-            softPool = self:MatchesFishingPoolText(ok and sName or nil)
-        end
-
-        if softPool then
-            self.State.bobberLandingZone = "POOL"
-            self.State.bobberZoneConfidence = "CONFIRMED"
-            self.State.bobberTargetPoolName = softPool
-            self.State.lastPoolWorldFacing = currentFacing or poolFacing
-            self.State.lastPoolWorldTime = now
-            return "POOL", "CONFIRMED", softPool
-        end
-
-        if currentFacing and poolFacing then
-            local angleDelta = GetAngleDeltaRadians(currentFacing, poolFacing)
-            -- A Fishing Pool at 12-20 yds subtends roughly +-0.26 radians (~15 degrees)
-            if angleDelta and angleDelta <= 0.26 then
-                self.State.bobberLandingZone = "POOL"
-                self.State.bobberZoneConfidence = "AIMED"
-                self.State.bobberTargetPoolName = poolName
-                return "POOL", "AIMED", poolName
-            else
-                -- Player turned away from the pool's facing cone -> landed in Open/River water outside pool!
-                self.State.bobberLandingZone = defaultWaterZone
-                self.State.bobberZoneConfidence = "OFF_ANGLE"
-                self.State.bobberTargetPoolName = poolName
-                return defaultWaterZone, "OFF_ANGLE", poolName
-            end
-        else
-            self.State.bobberLandingZone = "POOL"
-            self.State.bobberZoneConfidence = "AIMED"
-            self.State.bobberTargetPoolName = poolName
-            return "POOL", "AIMED", poolName
-        end
-    end
-
-    self.State.bobberLandingZone = defaultWaterZone
-    self.State.bobberZoneConfidence = "ZONE"
-    self.State.bobberTargetPoolName = nil
-    return defaultWaterZone, "ZONE", nil
-end
-
-function FMA:GetActiveLandingZoneSummary()
-    local _, _, _, waterType = self:GetCurrentLocationInfo()
-    local defaultWaterZone = (waterType == "River" or waterType == "Lake / Inland") and "RIVER" or "OPEN"
-    local zone = self.State.isChannelingFishing and (self.State.bobberLandingZone or defaultWaterZone) or (self.State.detectedPoolName and "POOL" or defaultWaterZone)
-    local conf = self.State.bobberZoneConfidence or "ZONE"
-    local poolName = self.State.bobberTargetPoolName or self.State.detectedPoolName
-
-    if zone == "POOL" and poolName then
-        local eval = self:EvaluatePoolFishability(poolName)
-        local tag = (conf == "CONFIRMED") and "IN POOL (CONFIRMED)" or "IN POOL (AIMED)"
-        return "POOL", tag, poolName, eval.readyCatchPct or 0, eval
-    elseif zone == "RIVER" then
-        local eval = self:EvaluatePoolFishability(nil)
-        local tag = (conf == "OFF_ANGLE") and "RIVER WATER (MISSED POOL ANGLE!)" or "RIVER / INLAND WATER"
-        return "RIVER", tag, eval.locationDisplay, eval.readyCatchPct or 0, eval
-    else
-        local eval = self:EvaluatePoolFishability(nil)
-        local tag = (conf == "OFF_ANGLE") and "OPEN WATER (MISSED POOL ANGLE!)" or "OPEN / COASTAL WATER"
-        return "OPEN", tag, eval.locationDisplay, eval.readyCatchPct or 0, eval
-    end
-end
-
-function FMA:DecorateBobberGameTooltip()
-    if not self.db or self.db.poolTooltip == false then return end
-    if not GameTooltip or not GameTooltip:IsShown() then return end
-    if self:IsPoolTooltipAlreadyDecorated() then return end
-
-    local now = GetTime and GetTime() or 0
-    self.State.lastBobberHoverTime = now
-    if GetCursorPosition then
-        local ok, cx, cy = pcall(GetCursorPosition)
-        if ok and cx and cy then
-            self.State.lastBobberCursorX = cx
-            self.State.lastBobberCursorY = cy
-            -- Check screen-space proximity to last hovered 3D world pool!
-            if self.State.lastPoolCursorX and (now - (self.State.lastPoolWorldTime or 0)) < 15.0 then
-                local dx = cx - self.State.lastPoolCursorX
-                local dy = cy - self.State.lastPoolCursorY
-                local dist = math.sqrt(dx * dx + dy * dy)
-                if dist <= 130 then
-                    self.State.bobberLandingZone = "POOL"
-                    self.State.bobberZoneConfidence = "CONFIRMED"
-                    self.State.bobberTargetPoolName = self.State.detectedPoolName
-                elseif self.State.bobberLandingZone == "POOL" and dist > 240 then
-                    -- Bobber is far outside the pool ring on screen!
-                    local _, _, _, waterType = self:GetCurrentLocationInfo()
-                    self.State.bobberLandingZone = (waterType == "River" or waterType == "Lake / Inland") and "RIVER" or "OPEN"
-                    self.State.bobberZoneConfidence = "OFF_ANGLE"
+    if moved then
+        self.State.continuousMoveTime = (self.State.continuousMoveTime or 0) + (tonumber(elapsed) or 0.10)
+        if self.State.continuousMoveTime >= 0.80 then
+            self.State.playerMovedSinceLastAlert = true
+            if not self.State.isChannelingFishing and self.State.detectedPoolName ~= nil then
+                self.State.detectedPoolName = nil
+                if self.HUD and self.HUD.Refresh then
+                    self.HUD:Refresh()
                 end
             end
         end
+        return true
+    else
+        self.State.continuousMoveTime = 0
+        return false
+    end
+end
+
+----------------------------------------------------
+-- "Focus on Bobber" Smooth Camera Pan & Instant Retract Reset
+----------------------------------------------------
+function FMA:StartBobberCameraFocus()
+    if not self.db or self.db.focusOnBobber == false then
+        self.State.isBobberFocusActive = false
+        return
+    end
+    if not CameraZoomIn or not CameraZoomOut then
+        return
     end
 
-    local zone, tag, targetLabel, catchPct, eval = self:GetActiveLandingZoneSummary()
-    local zoneColor = (zone == "POOL") and "|cff00ff96" or ((zone == "RIVER") and "|cff33bbff" or "|cffffcc33")
-    if self.State.bobberZoneConfidence == "OFF_ANGLE" then
-        zoneColor = "|cffff7733"
+    local now = GetTime and GetTime() or 0
+    local currentZoom = self:GetSafeCameraZoom()
+    if not currentZoom then return end
+
+    -- Preserve original pre-cast zoom if the player recasts rapidly before the previous cast finished restoring
+    local wasPanningOrRestoring = self.State.isBobberFocusActive or (now < (self.State.bobberFocusRestoreUntil or 0))
+    if not wasPanningOrRestoring or not self.State.preCastCameraZoom then
+        self.State.preCastCameraZoom = currentZoom
+        self.State.bobberFocusZoomedAmount = 0
+    else
+        -- Snap back to the baseline preCastCameraZoom right as the new cast starts so every cast pans freshly
+        local diff = (self.State.preCastCameraZoom or currentZoom) - currentZoom
+        if diff > 0.05 then
+            pcall(CameraZoomOut, diff)
+        end
+        self.State.bobberFocusZoomedAmount = 0
     end
 
-    GameTooltip:AddLine(" ")
-    GameTooltip:AddDoubleLine(
-        "|cff00ccffForever Motion Angler|r",
-        zoneColor .. "[" .. tag .. "]|r"
-    )
-    GameTooltip:AddDoubleLine(
-        "Target Water:",
-        "|cffffffff" .. tostring(targetLabel or "Open Water") .. "|r",
-        0.75, 0.88, 1.0, 1, 1, 1
-    )
-    GameTooltip:AddDoubleLine(
-        "Catch Chance (This Cast):",
-        string.format("%s%d%%|r |cffaaaaaa(Skill %d / Req %d, 100%% at %d)|r", zoneColor, catchPct, eval.skillWithPole or 0, eval.minSkill or 1, eval.optimalSkill or 75),
-        0.75, 0.88, 1.0, 1, 1, 1
-    )
-    if self.State.bobberZoneConfidence == "OFF_ANGLE" and self.State.detectedPoolName then
-        GameTooltip:AddLine(string.format("|cffff8833Tip: Bobber appears outside [%s] — face the pool directly & recast!|r", tostring(self.State.detectedPoolName)), 1, 0.55, 0.2, true)
+    if (self.State.preCastCameraZoom or 0) <= 4.2 then
+        self.State.isBobberFocusActive = false
+        return
     end
-    GameTooltip:Show()
 
-    if self.HUD and self.HUD.Refresh then
-        self.HUD:Refresh()
+    self.State.isBobberFocusActive = true
+    self.State.bobberFocusPendingStep = 0
+    self.State.bobberFocusRestoreUntil = 0
+end
+
+function FMA:ResetBobberCameraFocus()
+    local wasActive = self.State.isBobberFocusActive
+    local targetZoom = self.State.preCastCameraZoom
+    local zoomedAmount = self.State.bobberFocusZoomedAmount or 0
+
+    self.State.isBobberFocusActive = false
+    self.State.bobberFocusPendingStep = 0
+    self.State.bobberFocusZoomedAmount = 0
+
+    if not wasActive and not targetZoom and zoomedAmount <= 0 then
+        return
     end
+
+    if CameraZoomOut then
+        local currentZoom = self:GetSafeCameraZoom()
+        local restoreDelta = 0
+        if targetZoom and currentZoom and targetZoom > currentZoom then
+            restoreDelta = math.max(targetZoom - currentZoom, zoomedAmount)
+        elseif zoomedAmount > 0 then
+            restoreDelta = zoomedAmount
+        end
+
+        if restoreDelta > 0.02 then
+            pcall(CameraZoomOut, restoreDelta)
+            local now = GetTime and GetTime() or 0
+            self.State.bobberFocusRestoreUntil = now + 0.35
+        else
+            self.State.preCastCameraZoom = nil
+            self.State.bobberFocusRestoreUntil = 0
+        end
+    else
+        self.State.preCastCameraZoom = nil
+        self.State.bobberFocusRestoreUntil = 0
+    end
+end
+
+function FMA:UpdateBobberCameraFocus(elapsed)
+    local now = GetTime and GetTime() or 0
+
+    -- 1. Post-retract convergence check: ensure WoW's camera spring settles back to the exact pre-cast distance
+    if not self.State.isBobberFocusActive and (self.State.bobberFocusRestoreUntil or 0) > 0 then
+        if now >= self.State.bobberFocusRestoreUntil then
+            local currentZoom = self:GetSafeCameraZoom()
+            local targetZoom = self.State.preCastCameraZoom
+            if CameraZoomOut and currentZoom and targetZoom and (targetZoom - currentZoom) > 0.08 then
+                pcall(CameraZoomOut, targetZoom - currentZoom)
+            end
+            self.State.bobberFocusRestoreUntil = 0
+            self.State.preCastCameraZoom = nil
+        end
+        return
+    end
+
+    if not self.State.isBobberFocusActive then
+        return
+    end
+
+    if not self.State.isChannelingFishing or not self.db or self.db.focusOnBobber == false then
+        self:ResetBobberCameraFocus()
+        return
+    end
+
+    -- Pause auto-panning if the player holds Shift + Mouse Drag to manually adjust camera
+    if IsShiftKeyDown and IsShiftKeyDown() and IsMouseButtonDown and (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton")) then
+        return
+    end
+
+    local startZoom = self.State.preCastCameraZoom
+    if not startZoom or startZoom <= 4.2 then
+        return
+    end
+
+    local startT = self.State.channelStartTime or now
+    local endT = self.State.channelEndTime or (startT + 20)
+    local castElapsed = now - startT
+
+    -- Wait 0.45s for the rod swing & bobber splash landing before starting the slow glide toward the bobber
+    local panDelay = 0.45
+    if castElapsed <= panDelay then
+        return
+    end
+
+    local panDuration = math.max(4.0, (endT - startT) - panDelay)
+    local panProgress = math.min(1.0, math.max(0.0, (castElapsed - panDelay) / panDuration))
+
+    -- Pan inward up to 48% of starting distance (capped at 7.0 yards, never closer than 4.2 yards)
+    local minSafeZoom = 4.2
+    local maxPanDistance = math.min(7.0, math.max(0, math.min(startZoom - minSafeZoom, startZoom * 0.48)))
+    -- Smooth gentle ease curve over the duration of the cast
+    local desiredZoomIn = maxPanDistance * (1.0 - math.pow(1.0 - panProgress, 1.35))
+
+    local alreadyZoomed = self.State.bobberFocusZoomedAmount or 0
+    local deltaNeeded = desiredZoomIn - alreadyZoomed
+    if deltaNeeded <= 0 then
+        return
+    end
+
+    self.State.bobberFocusPendingStep = (self.State.bobberFocusPendingStep or 0) + deltaNeeded
+    -- Issue small 0.05 yd increments so WoW's internal camera interpolator produces a silky continuous glide
+    local step = self.State.bobberFocusPendingStep
+    if step >= 0.05 and CameraZoomIn then
+        local currentZoom = self:GetSafeCameraZoom() or (startZoom - alreadyZoomed)
+        if (currentZoom - step) >= minSafeZoom then
+            pcall(CameraZoomIn, step)
+            self.State.bobberFocusZoomedAmount = alreadyZoomed + step
+            self.State.bobberFocusPendingStep = 0
+        end
+    end
+end
+
+eventFrame:SetScript("OnUpdate", function(self, elapsed)
+    if FMA.State.isBobberFocusActive or (FMA.State.bobberFocusRestoreUntil or 0) > 0 then
+        FMA:UpdateBobberCameraFocus(elapsed)
+    end
+end)
+
+function FMA:RecordWorldPoolSighting(poolName)
+    self.State.detectedPoolName = poolName or self.State.detectedPoolName
 end
 
 ----------------------------------------------------
 -- Fishing Pool Mouseover Tooltip Inspection & Proximity Alert
 ----------------------------------------------------
-function FMA:MatchesFishingPoolText(text)
-    local clean = FMA.SafeString(text)
-    if not clean then return nil end
+-- Strictly checks whether a unit token (e.g. "mouseover" or "softinteract") refers to a Creature/NPC/Player/Corpse.
+-- Fishing Pools and Fishing Bobbers are 3D GameObjects, NEVER Creatures/Units!
+-- CRITICAL for Interface 16001: Always check UnitExists(unitToken) FIRST. Functions like UnitHealthMax()
+-- return secret values (secret 0) even when the unit token does NOT exist!
+function FMA:IsUnitTokenCreature(unitToken)
+    if not unitToken or not UnitExists then return false end
+    local okEx, exists = pcall(UnitExists, unitToken)
+    if not okEx or not exists or FMA.IsSecret(exists) then
+        return false
+    end
+
+    if UnitGUID then
+        local ok, guid = pcall(UnitGUID, unitToken)
+        if ok and guid ~= nil then
+            if FMA.IsSecret(guid) then
+                return true
+            end
+            local sGuid = FMA.SafeString(guid)
+            if sGuid then
+                if sGuid:find("^GameObject%-") then
+                    return false
+                end
+                if sGuid:find("^Creature%-") or sGuid:find("^Player%-") or sGuid:find("^Pet%-") or sGuid:find("^Vehicle%-") then
+                    return true
+                end
+            end
+        end
+    end
+    if UnitCreatureType then
+        local ok, cType = pcall(UnitCreatureType, unitToken)
+        if ok and (FMA.IsSecret(cType) or FMA.SafeString(cType) ~= nil) then
+            return true
+        end
+    end
+    if UnitIsDead then
+        local ok, isDead = pcall(UnitIsDead, unitToken)
+        if ok and (not FMA.IsSecret(isDead)) and isDead == true then
+            return true
+        end
+    end
+    if UnitCanAttack then
+        local ok, canAtk = pcall(UnitCanAttack, "player", unitToken)
+        if ok and (not FMA.IsSecret(canAtk)) and canAtk == true then
+            return true
+        end
+    end
+    return true
+end
+
+-- List of mob/NPC/corpse/item keywords that can share words with fish species (e.g. "Sunscale Screecher",
+-- "Deviate Creeper", "Bloodsail Raider", "Silithid Swarm") and must NEVER be classified as a Fishing Pool.
+local NON_POOL_MOB_OR_ITEM_KEYWORDS = {
+    "screecher", "lashtail", "scytheclaw", "raptor", "ravager", "creeper", "stalker",
+    "slayer", "lasher", "dreadfang", "viper", "venomwing", "shambler", "crocolisk",
+    "coiler", "faerie", "stinglash", "guardian", "warrior", "myrmidon", "oracle",
+    "murloc", "naga", "tideress", "siren", "sorceress", "raider", "mage", "deckhand",
+    "swashbuckler", "buccaneer", "pirate", "warlock", "necromancy", "corpse",
+    "skinnable", "level ", "bobber", "bloated", "recipe", "trunk", "chest", "crate",
+    "silithid", "locust", "carrion", "plague", "beetle", "scarab", "wasp", "spider",
+    "rat ", "bats", "bat ", "young ", "elder ", "giant ", "enraged ", "corrupted ",
+}
+
+local VALID_POOL_STRUCTURE_NOUNS = {
+    "school", "wreckage", "floating debris", "oil spill", "flotsam",
+    "elemental water", "churning water", "pure water", "fish pool",
+    "fishing pool", "fishing hole", "strange pool",
+}
+
+local function MatchSingleFishingPoolLine(self, rawLine)
     local ok, stripped = pcall(function()
-        -- Strip color codes, inline texture tags (|T...|t), and inline atlas tags (|A...|a) used by Minimap pins
-        local s = clean:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        -- Strip color codes (including |cn...:), inline texture tags (|T...|t), and inline atlas tags (|A...|a) used by Minimap pins
+        local s = rawLine:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:]+:", ""):gsub("|r", "")
         s = s:gsub("|T.-|t", ""):gsub("|A.-|a", "")
         return s:match("^%s*(.-)%s*$")
     end)
     if not ok or not stripped or stripped == "" then return nil end
 
     -- Real Fishing Pool names are short titles (never long tooltip description sentences or lines with colons/commas)
-    if #stripped > 42 or stripped:find(",", 1, true) or stripped:find(":", 1, true) or stripped:find("%(", 1, true) then
+    if #stripped > 48 or stripped:find(",", 1, true) or stripped:find(":", 1, true) or stripped:find("%(", 1, true) then
         return nil
     end
 
     local lower = stripped:lower()
-    -- Do not match the player's own Fishing Bobber or UI titles
-    if lower:find("bobber", 1, true) or lower:find("corpse", 1, true) or lower:find("proximity alert", 1, true) or lower:find("forever motion", 1, true) then
+    -- Do not match the player's own Fishing Bobber, UI titles, or any known mob/NPC/corpse/item keywords
+    if lower:find("proximity alert", 1, true) or lower:find("forever motion", 1, true) then
+        return nil
+    end
+    for _, badWord in ipairs(NON_POOL_MOB_OR_ITEM_KEYWORDS) do
+        if lower:find(badWord, 1, true) then
+            return nil
+        end
+    end
+
+    -- Require an explicit fishing pool / school / water structure noun in the title
+    local hasPoolNoun = false
+    for _, noun in ipairs(VALID_POOL_STRUCTURE_NOUNS) do
+        if lower:find(noun, 1, true) then
+            hasPoolNoun = true
+            break
+        end
+    end
+    -- "Swarm" is only valid when paired with an aquatic species (e.g. "Stonescale Eel Swarm"), never insect swarms
+    if not hasPoolNoun and lower:find("swarm", 1, true) then
+        if lower:find("eel", 1, true) or lower:find("fish", 1, true) or lower:find("stonescale", 1, true) or lower:find("mudfish", 1, true) or lower:find("salmon", 1, true) then
+            hasPoolNoun = true
+        end
+    end
+    if not hasPoolNoun then
         return nil
     end
 
     for _, entry in ipairs(self.PoolSkillDatabase) do
-        if lower:find(entry.pattern, 1, true) then
+        if lower:find(entry.pattern:lower(), 1, true) then
             return stripped
         end
     end
-    return nil
+    return stripped
+end
+
+function FMA:MatchesFishingPoolText(text)
+    local clean = FMA.SafeString(text)
+    if not clean then return nil end
+
+    -- Minimap tooltips can pack multiple overlapping pin labels into a single FontString separated by newlines (\n)
+    if clean:find("\n", 1, true) then
+        for subLine in clean:gmatch("[^\r\n]+") do
+            local matched = MatchSingleFishingPoolLine(self, subLine)
+            if matched then
+                return matched
+            end
+        end
+        return nil
+    end
+
+    return MatchSingleFishingPoolLine(self, clean)
 end
 
 local function IsValidWorldOrMinimapTooltipOwner(owner)
@@ -2069,7 +2223,7 @@ local function IsValidWorldOrMinimapTooltipOwner(owner)
     end
     -- Reject any tooltip owned by our own HUD / Alert / BaitMenu / MinimapButton frames
     local curr = owner
-    for _ = 1, 5 do
+    for _ = 1, 6 do
         if not curr then break end
         if curr == Minimap or curr == MinimapCluster then
             return true
@@ -2081,9 +2235,25 @@ local function IsValidWorldOrMinimapTooltipOwner(owner)
                 if sName:find("^FMA_") or sName:find("^ForeverMotionAngler") then
                     return false
                 end
-                if sName:lower():find("minimap", 1, true) then
-                    return true
-                end
+            end
+        end
+        curr = curr.GetParent and curr:GetParent() or nil
+    end
+    return true
+end
+
+local function IsMinimapTooltipOwner(owner)
+    local curr = owner
+    for _ = 1, 5 do
+        if not curr then break end
+        if curr == Minimap or curr == MinimapCluster then
+            return true
+        end
+        if curr.GetName then
+            local ok, name = pcall(curr.GetName, curr)
+            local sName = FMA.SafeString(ok and name or nil)
+            if sName and sName:lower():find("minimap", 1, true) then
+                return true
             end
         end
         curr = curr.GetParent and curr:GetParent() or nil
@@ -2107,8 +2277,149 @@ function FMA:IsPoolTooltipAlreadyDecorated()
     return false
 end
 
+-- Checks if GameTooltip is currently displaying a Unit, NPC, Mob Corpse, Item, Spell, or non-Fishing node
+function FMA:IsTooltipShowingNonFishingEntity(numLines, isMinimap)
+    if not GameTooltip then return true end
+
+    -- 1. Check GetUnit (ignore empty string "", but catch actual unit strings or secret values in Interface 16001)
+    if GameTooltip.GetUnit then
+        local ok, uName, uToken = pcall(GameTooltip.GetUnit, GameTooltip)
+        if ok then
+            if FMA.IsSecret(uName) or FMA.IsSecret(uToken) then
+                return true
+            end
+            if FMA.SafeString(uName) or FMA.SafeString(uToken) then
+                return true
+            end
+        end
+    end
+
+    -- 2. For 3D world tooltips, check if a live or dead unit exists under the mouseover token
+    if not isMinimap and self:IsUnitTokenCreature("mouseover") then
+        return true
+    end
+
+    -- 3. Check GetItem and GetSpell (ignore empty string "", catch actual strings/IDs or secret values)
+    if GameTooltip.GetItem then
+        local ok, itemName, itemLink = pcall(GameTooltip.GetItem, GameTooltip)
+        if ok then
+            if FMA.IsSecret(itemName) or FMA.IsSecret(itemLink) then
+                return true
+            end
+            if FMA.SafeString(itemName) or FMA.SafeString(itemLink) then
+                return true
+            end
+        end
+    end
+    if GameTooltip.GetSpell then
+        local ok, spellName, spellID = pcall(GameTooltip.GetSpell, GameTooltip)
+        if ok then
+            if FMA.IsSecret(spellName) or FMA.IsSecret(spellID) then
+                return true
+            end
+            if FMA.SafeString(spellName) or FMA.SafeNumber(spellID) then
+                return true
+            end
+        end
+    end
+
+    -- 4. Check modern TooltipDataProcessor data type if available
+    if GameTooltip.GetTooltipData and Enum and Enum.TooltipDataType then
+        local ok, data = pcall(GameTooltip.GetTooltipData, GameTooltip)
+        if ok and type(data) == "table" and not FMA.IsSecret(data) then
+            local okType, isNonFishingType = pcall(function()
+                local dt = data.type
+                if dt == nil or FMA.IsSecret(dt) then return false end
+                local TDT = Enum.TooltipDataType
+                return dt == TDT.Unit or dt == TDT.Corpse or dt == TDT.Item or dt == TDT.Spell
+                    or dt == TDT.Macro or dt == TDT.UnitAura or dt == TDT.Mount or dt == TDT.CompanionPet
+            end)
+            if okType and isNonFishingType then
+                return true
+            end
+        end
+    end
+
+    -- 5. For 3D world tooltips, inspect lines for unit/corpse/skinning/herbalism/mining signatures
+    if not isMinimap then
+        for i = 1, math.min(numLines or 0, 8) do
+            local leftFS = _G["GameTooltipTextLeft" .. i]
+            if leftFS and leftFS.GetText then
+                local ok, rawText = pcall(leftFS.GetText, leftFS)
+                if ok and rawText ~= nil then
+                    if FMA.IsSecret(rawText) then
+                        return true
+                    end
+                    local s = FMA.SafeString(rawText)
+                    if s then
+                        local clean = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:]+:", ""):gsub("|r", ""):lower():match("^%s*(.-)%s*$") or ""
+                        if clean:find("^level %d") or clean:find("^level %?%?")
+                            or clean == "corpse" or clean:find("%(corpse%)")
+                            or clean == "skinnable" or clean:find("requires skinning", 1, true)
+                            or clean:find("requires herbalism", 1, true) or clean:find("requires mining", 1, true)
+                            or clean == "tapped" or clean == "civilian" or clean == "pvp"
+                            or (i >= 2 and (clean:find("beast", 1, true) or clean:find("humanoid", 1, true)
+                                or clean:find("dragonkin", 1, true) or clean:find("undead", 1, true)
+                                or clean:find("demon", 1, true) or clean:find("mechanical", 1, true)
+                                or clean:find("critter", 1, true) or clean:find("giant", 1, true))) then
+                            return true
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    return false
+end
+
+function FMA:TryTriggerPoolProximityAlert(poolTitle)
+    if not poolTitle or not self.db or not self.db.poolAlert then return end
+    if self.State.isChannelingFishing then return end
+    if InCombatLockdown and InCombatLockdown() then return end
+    if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return end
+
+    local now = GetTime and GetTime() or 0
+    if now < (self.State.snoozePoolAlertUntil or 0) then return end
+
+    local alertShown = self.HUD and self.HUD.AlertFrame and self.HUD.AlertFrame:IsShown()
+    if alertShown then
+        if self.HUD.RefreshPoolAlertContents then
+            self.HUD:RefreshPoolAlertContents()
+        end
+        return
+    end
+
+    -- If Fishing Mode is already active, still alert when the player moves to a new spot or sights a different pool!
+    if self.State.isFishingModeActive then
+        local isNewPoolOrSpot = self.State.playerMovedSinceLastAlert
+            or (self.State.lastAlertedPoolName ~= poolTitle)
+            or ((now - (self.State.lastPoolAlertTime or 0)) > 45.0)
+        if not isNewPoolOrSpot then
+            return
+        end
+    end
+
+    if (now - (self.State.lastPoolAlertTime or 0)) < 1.5 and self.State.lastAlertedPoolName == poolTitle then
+        return
+    end
+
+    local bagPole = self.State.hasPoleEquipped
+        and { itemID = self.State.poleItemID, name = self.State.poleName, bonus = self.State.poleBonus }
+        or self:FindBestFishingPoleInBags()
+    self:TriggerPoolProximityAlert(poolTitle, bagPole)
+end
+
 function FMA:InspectTooltipForFishingPool()
     if not GameTooltip or not GameTooltip:IsShown() then return end
+
+    -- Ignore tooltips that are fading out after the cursor has already left a 3D world object!
+    if GameTooltip.GetAlpha then
+        local okA, alpha = pcall(GameTooltip.GetAlpha, GameTooltip)
+        if okA and (FMA.SafeNumber(alpha) or 1) < 0.98 then
+            return
+        end
+    end
 
     -- Only inspect 3D World tooltips or Minimap tracking tooltips (never our own HUD button tooltips!)
     local owner = GameTooltip:GetOwner()
@@ -2116,29 +2427,36 @@ function FMA:InspectTooltipForFishingPool()
         return
     end
 
-    -- Exclude Unit, Item, and Spell tooltips (Fishing Pools are GameObjects or Minimap tracking pins)
-    if GameTooltip.GetUnit then
-        local ok, unit = pcall(GameTooltip.GetUnit, GameTooltip)
-        if ok and FMA.SafeString(unit) then return end
-    end
-    if GameTooltip.GetItem then
-        local ok, itemName, itemLink = pcall(GameTooltip.GetItem, GameTooltip)
-        if ok and (FMA.SafeString(itemName) or FMA.SafeString(itemLink)) then return end
-    end
-    if GameTooltip.GetSpell then
-        local ok, spellName = pcall(GameTooltip.GetSpell, GameTooltip)
-        if ok and FMA.SafeString(spellName) then return end
+    local numLines = (GameTooltip.NumLines and GameTooltip:NumLines()) or 0
+    if numLines <= 0 then return end
+
+    local isMinimap = IsMinimapTooltipOwner(owner)
+
+    -- Strictly exclude Units, Mob Corpses, Items, Spells, and non-Fishing world nodes
+    if self:IsTooltipShowingNonFishingEntity(numLines, isMinimap) then
+        return
     end
 
-    -- If our decoration lines are already present on this exact tooltip frame, nothing to re-inject
-    if self:IsPoolTooltipAlreadyDecorated() then
+    local alreadyDecorated = self:IsPoolTooltipAlreadyDecorated()
+    if alreadyDecorated then
+        local firstFS = _G["GameTooltipTextLeft1"]
+        if firstFS and firstFS.GetText then
+            local ok, rawText = pcall(firstFS.GetText, firstFS)
+            local line1 = FMA.SafeString(ok and rawText or nil)
+            if line1 and not line1:lower():find("fishing bobber", 1, true) then
+                local matchedPool = self:MatchesFishingPoolText(line1)
+                if matchedPool then
+                    self:TryTriggerPoolProximityAlert(matchedPool)
+                end
+            end
+        end
         return
     end
 
     local poolTitle = nil
     local hasFishingReq = false
-    local numLines = (GameTooltip.NumLines and GameTooltip:NumLines()) or 0
-    if numLines <= 0 then return end
+    -- For 3D World GameObjects, the title is ALWAYS on Line 1; for Minimap tracking tooltips, pins can span multiple lines
+    local maxTitleLines = isMinimap and math.min(numLines, 8) or 1
 
     for i = 1, math.min(numLines, 8) do
         local leftFS = _G["GameTooltipTextLeft" .. i]
@@ -2147,14 +2465,14 @@ function FMA:InspectTooltipForFishingPool()
             local lineText = FMA.SafeString(ok and rawText or nil)
             if lineText then
                 local lower = lineText:lower()
-                -- Check if the player is hovering over their landed Fishing Bobber!
                 if i == 1 and lower:find("fishing bobber", 1, true) then
-                    self:DecorateBobberGameTooltip()
                     return
                 end
-                local matched = self:MatchesFishingPoolText(lineText)
-                if matched and not poolTitle then
-                    poolTitle = matched
+                if i <= maxTitleLines and not poolTitle then
+                    local matched = self:MatchesFishingPoolText(lineText)
+                    if matched then
+                        poolTitle = matched
+                    end
                 end
                 if lower:find("requires fishing", 1, true) then
                     hasFishingReq = true
@@ -2170,7 +2488,7 @@ function FMA:InspectTooltipForFishingPool()
             local rawFirst = FMA.SafeString(ok and t or nil)
             if rawFirst then
                 local ok2, cleaned = pcall(function()
-                    return rawFirst:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|A.-|a", ""):match("^%s*(.-)%s*$")
+                    return rawFirst:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:]+:", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|A.-|a", ""):match("^%s*(.-)%s*$")
                 end)
                 poolTitle = (ok2 and cleaned and cleaned ~= "" and cleaned) or rawFirst
             end
@@ -2181,52 +2499,31 @@ function FMA:InspectTooltipForFishingPool()
         return
     end
 
-    -- Determine whether this pool tooltip is from the 3D World viewport (vs. a Minimap tracking pin)
-    local owner = GameTooltip:GetOwner()
-    local is3DWorldHover = (owner == WorldFrame or owner == UIParent)
-    if owner and owner.GetName then
-        local ok, oName = pcall(owner.GetName, owner)
-        local sName = FMA.SafeString(ok and oName or nil)
-        if sName and sName:lower():find("minimap", 1, true) then
-            is3DWorldHover = false
-        end
-    end
-
-    -- 1. Record sighting (including player facing & screen cursor coords if in 3D world) & decorate GameTooltip!
+    -- 1. Record sighting & decorate GameTooltip!
     local changedPool = (self.State.detectedPoolName ~= poolTitle)
-    self:RecordWorldPoolSighting(poolTitle, is3DWorldHover)
+    self:RecordWorldPoolSighting(poolTitle)
     self:DecoratePoolGameTooltip(poolTitle)
 
     if changedPool and self.HUD and self.HUD.Refresh then
         self.HUD:Refresh()
     end
 
-    -- 2. Trigger Proximity Alert Popup if out of combat, not actively fishing, and alert is enabled
-    if not self.db or not self.db.poolAlert then return end
-    if self.State.isFishingModeActive then return end
-    if InCombatLockdown and InCombatLockdown() then return end
-    if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return end
-
-    local now = GetTime and GetTime() or 0
-    if now < (self.State.snoozePoolAlertUntil or 0) then return end
-    if (now - (self.State.lastPoolAlertTime or 0)) < 4.0 then return end
-
-    local bagPole = self.State.hasPoleEquipped and { itemID = self.State.poleItemID, name = self.State.poleName, bonus = self.State.poleBonus } or self:FindBestFishingPoleInBags()
-    if bagPole then
-        self:TriggerPoolProximityAlert(poolTitle, bagPole)
-    end
+    -- 2. Trigger Proximity Alert Popup if out of combat and alert is enabled
+    self:TryTriggerPoolProximityAlert(poolTitle)
 end
 
 function FMA:TriggerPoolProximityAlert(poolName, bagPole)
     local now = GetTime and GetTime() or 0
     self.State.lastPoolAlertTime = now
     self.State.detectedPoolName = poolName or "Fishing Pool"
+    self.State.lastAlertedPoolName = self.State.detectedPoolName
+    self.State.playerMovedSinceLastAlert = false
 
     if self.HUD and self.HUD.Refresh then
         self.HUD:Refresh()
     end
 
-    if not self.State.isFishingModeActive and self.HUD and self.HUD.ShowPoolAlert then
+    if self.HUD and self.HUD.ShowPoolAlert then
         self.HUD:ShowPoolAlert(self.State.detectedPoolName, bagPole or self:FindBestFishingPoleInBags())
     end
 end
@@ -2295,6 +2592,7 @@ function FMA:StopFishingMode(silent, skipGearRevert)
     self.State.autoStartOnPoleEquip = false
     self.State.wasActiveBeforeCombat = false
     self.State.isChannelingFishing = false
+    self:ResetBobberCameraFocus()
 
     if self.Secure and self.Secure.DisableBindings then
         self.Secure:DisableBindings()
@@ -2331,9 +2629,6 @@ function FMA:EvaluateFishingState()
             self.Secure:DisableBindings()
         end
     else
-        if self.HUD and self.HUD.HidePoolAlert then
-            self.HUD:HidePoolAlert()
-        end
         if self.State.autoStartOnPoleEquip then
             self.State.autoStartOnPoleEquip = false
             self.State.isUserEngaged = true
@@ -2350,6 +2645,9 @@ function FMA:EvaluateFishingState()
 
         local canActivate = self:CanActivateBindings()
         if canActivate then
+            if self.HUD and self.HUD.HidePoolAlert then
+                self.HUD:HidePoolAlert()
+            end
             if self.Secure and self.Secure.EnableBindings then
                 self.Secure:EnableBindings()
             end
@@ -2423,7 +2721,7 @@ function FMA.Events:PLAYER_LOGIN()
             tooltipAccum = tooltipAccum + (elapsed or 0)
             if tooltipAccum >= 0.05 then
                 tooltipAccum = 0
-                if tip:IsShown() and not FMA:IsPoolTooltipAlreadyDecorated() then
+                if tip:IsShown() then
                     FMA:InspectTooltipForFishingPool()
                 end
             end
@@ -2436,6 +2734,7 @@ function FMA.Events:PLAYER_ENTERING_WORLD()
 end
 
 function FMA.Events:PLAYER_LOGOUT()
+    self:ResetBobberCameraFocus()
     if self.Secure then
         if self.Secure.DisableBindings then
             self.Secure:DisableBindings()
@@ -2455,6 +2754,7 @@ function FMA.Events:PLAYER_REGEN_DISABLED()
         self.State.wasActiveBeforeCombat = true
     end
     self.State.isChannelingFishing = false
+    self:ResetBobberCameraFocus()
     if self.HUD then
         if self.HUD.HidePoolAlert then self.HUD:HidePoolAlert() end
         if self.HUD.HideBaitMenu then self.HUD:HideBaitMenu() end
@@ -2496,6 +2796,7 @@ end
 
 function FMA.Events:PLAYER_DEAD()
     self.State.isChannelingFishing = false
+    self:ResetBobberCameraFocus()
     self:EvaluateFishingState()
 end
 
@@ -2578,31 +2879,24 @@ function FMA.Events:UNIT_AURA(unit)
 end
 
 function FMA.Events:PLAYER_SOFT_INTERACT_CHANGED()
-    if UnitName then
+    if UnitName and not self:IsUnitTokenCreature("softinteract") then
         local ok, softName = pcall(UnitName, "softinteract")
         local poolTitle = self:MatchesFishingPoolText(ok and softName or nil)
         if poolTitle then
-            self:RecordWorldPoolSighting(poolTitle, true)
+            self:RecordWorldPoolSighting(poolTitle)
             if self.HUD and self.HUD.Refresh then
                 self.HUD:Refresh()
             end
-            if self.db and self.db.poolAlert and not self.State.isFishingModeActive and not (InCombatLockdown and InCombatLockdown()) then
-                local now = GetTime and GetTime() or 0
-                if now >= (self.State.snoozePoolAlertUntil or 0) then
-                    local bagPole = self.State.hasPoleEquipped and { itemID = self.State.poleItemID, name = self.State.poleName, bonus = self.State.poleBonus } or self:FindBestFishingPoleInBags()
-                    if bagPole then
-                        self:TriggerPoolProximityAlert(poolTitle, bagPole)
-                        return
-                    end
-                end
-            end
+            self:TryTriggerPoolProximityAlert(poolTitle)
+            return
         end
     end
     self:InspectTooltipForFishingPool()
 end
 
 function FMA.Events:UPDATE_MOUSEOVER_UNIT()
-    self:InspectTooltipForFishingPool()
+    -- UPDATE_MOUSEOVER_UNIT only fires for units (Creatures/NPCs/Players/Corpses), never for 3D Fishing Pool GameObjects.
+    return
 end
 
 function FMA.Events:UNIT_SPELLCAST_CHANNEL_START(unit, _, spellID)
@@ -2635,9 +2929,10 @@ function FMA.Events:UNIT_SPELLCAST_CHANNEL_START(unit, _, spellID)
         local now = GetTime and GetTime() or 0
         self.State.channelStartTime = startTimeMS and (startTimeMS / 1000) or now
         self.State.channelEndTime = endTimeMS and (endTimeMS / 1000) or (now + 20)
-        self.State.lastBobberCursorX = nil
-        self.State.lastBobberCursorY = nil
-        self:EvaluateCastLandingZone()
+        if self.HUD and self.HUD.HidePoolAlert then
+            self.HUD:HidePoolAlert()
+        end
+        self:StartBobberCameraFocus()
         if self.HUD and self.HUD.Refresh then
             self.HUD:Refresh()
         end
@@ -2657,8 +2952,9 @@ end
 
 function FMA.Events:UNIT_SPELLCAST_CHANNEL_STOP(unit)
     if FMA.SafeString(unit) ~= "player" then return end
-    if self.State.isChannelingFishing then
+    if self.State.isChannelingFishing or self.State.isBobberFocusActive then
         self.State.isChannelingFishing = false
+        self:ResetBobberCameraFocus()
         if self.HUD and self.HUD.Refresh then
             self.HUD:Refresh()
         end
